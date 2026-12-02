@@ -18,6 +18,8 @@ function nota(id, chave, extra = {}) {
     return { id, chave, tipo: 'nfe', documento: DOC, lado: 'entrada', situacao: 'autorizada', mes: '2026-10', ...extra };
 }
 
+let ultimoStatus = null; // último 'notas-status' mandado para a tela
+
 // Estado do servidor falso, mexido pelo teste entre as rodadas.
 const srv = {
     ativo: true,
@@ -49,7 +51,7 @@ function servidor() {
                 return json({
                     ativo: srv.ativo, incluir_novas: false, modulos: { busca_xml: true, busca_nfse: true },
                     empresas: [
-                        { documento: DOC, nome: 'ACME/GO LTDA', tipos_permitidos: ['nfe'], marcada: true, tipos: ['nfe'], lados: ['entrada', 'saida'], multi_inscricao: !!srv.multi },
+                        { documento: DOC, nome: 'ACME/GO LTDA', tipos_permitidos: ['nfe'], marcada: true, tipos: ['nfe'], lados: ['entrada', 'saida'], multi_inscricao: !!srv.multi, dominio: srv.dominio || null, dominio_inscricoes: [] },
                         { documento: OUTRO, nome: 'OUTRA', tipos_permitidos: ['nfe'], marcada: false, tipos: ['nfe'], lados: ['entrada', 'saida'] },
                     ],
                 });
@@ -93,7 +95,7 @@ function carregarNotasComDubles(porta, dadosStore) {
             invalidarToken() {},
             getUserId: () => USER,
         },
-        [path.join(raiz, 'ui.js')]: { sendToRenderer() {}, log() {} },
+        [path.join(raiz, 'ui.js')]: { sendToRenderer(canal, dados) { if (canal === 'notas-status') ultimoStatus = dados; }, log() {} },
     };
     const original = Module._load;
     Module._load = function (pedido, pai, ...resto) {
@@ -211,6 +213,64 @@ test('produtor: ganha a 2ª inscrição e a nota muda de fazenda — o arquivo s
         assert.ok(fs.existsSync(arquivo('IE 115402462 - FAZ. TABOCA')), 'foi para a outra fazenda');
         assert.ok(!fs.existsSync(arquivo('IE 112366406 - FAZ. SANTA RITA')), 'e saiu da anterior');
         assert.deepEqual(srv.pedidosLinks, [], 'ainda sem baixar de novo');
+    } finally {
+        s.close();
+        fs.rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('Domínio: sem código, código que chega, código que muda, cancelada e nota de mês velho', async () => {
+    const s = servidor();
+    await new Promise(r => s.listen(0, '127.0.0.1', r));
+    const porta = s.address().port;
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-'));
+    const dadosStore = { [`notas.${USER}`]: { pasta, modelo: 'dominio', formatoNome: 'chave' } };
+    Object.assign(srv, { ativo: true, multi: false, dominio: null, global: [], historico: [], pedidosLinks: [], chamadas: [], entregues: new Map() });
+    try {
+        const notas = carregarNotasComDubles(porta, dadosStore);
+        const A = '52261111871237000164550020000000111000000011';
+        const idA = 'c0000000-0000-4000-8000-000000000011';
+        const agora = new Date();
+        const mesAtual = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`;
+        const comp = `${mesAtual.slice(5)}${mesAtual.slice(0, 4)}`;
+        const arq = (...pastas) => path.join(pasta, ...pastas, comp, `${A}.xml`);
+
+        // 1. Sem código: vai para "_Sem codigo Dominio", e a tela avisa.
+        srv.historico = [nota(idA, A, { mes: mesAtual, dominio: null })];
+        await notas.sincronizar();
+        assert.ok(fs.existsSync(arq('_Sem codigo Dominio', `ACME GO LTDA - ${DOC}`)), 'pasta da empresa sem código');
+        assert.match(ultimoStatus.mensagem, /1 empresa\(s\) sem código da Domínio/);
+
+        // 2. O código chegou: o histórico volta e o arquivo é MOVIDO para Código-Apelido.
+        srv.dominio = { codigo: 96, apelido: 'ACASSIA COMERCIO' }; srv.pedidosLinks = [];
+        srv.historico = [nota(idA, A, { mes: mesAtual, dominio: srv.dominio })];
+        await notas.sincronizar();
+        assert.ok(fs.existsSync(arq('96-ACASSIA COMERCIO')), 'foi para 96-ACASSIA COMERCIO');
+        assert.ok(!fs.existsSync(arq('_Sem codigo Dominio', `ACME GO LTDA - ${DOC}`)), 'e saiu da "sem código"');
+        assert.deepEqual(srv.pedidosLinks, [], 'sem baixar de novo');
+        assert.doesNotMatch(ultimoStatus.mensagem, /sem código/);
+
+        // 3. O código mudou na Domínio: move de novo.
+        srv.dominio = { codigo: 812, apelido: 'ACASSIA' };
+        srv.historico = [nota(idA, A, { mes: mesAtual, dominio: srv.dominio })];
+        await notas.sincronizar();
+        assert.ok(fs.existsSync(arq('812-ACASSIA')), 'foi para 812-ACASSIA');
+        assert.ok(!fs.existsSync(arq('96-ACASSIA COMERCIO')), 'e saiu da pasta do código antigo');
+        assert.deepEqual(srv.pedidosLinks, [], 'ainda sem baixar de novo');
+
+        // 4. Cancelada: vai para "_Canceladas", fora do alcance da rotina.
+        srv.global = [nota(idA, A, { mes: mesAtual, dominio: srv.dominio, situacao: 'cancelada' })];
+        await notas.sincronizar();
+        assert.ok(fs.existsSync(arq('_Canceladas', '812-ACASSIA')), 'cancelada em _Canceladas');
+        assert.ok(!fs.existsSync(arq('812-ACASSIA')));
+
+        // 5. Nota nova de um mês que a rotina não lê mais: baixa e avisa.
+        const V = '52250111871237000164550020000000221000000022';
+        srv.global = [nota('c0000000-0000-4000-8000-000000000022', V, { mes: '2025-01', dominio: srv.dominio })];
+        await notas.sincronizar();
+        assert.ok(fs.existsSync(path.join(pasta, '812-ACASSIA', '012025', `${V}.xml`)));
+        assert.match(ultimoStatus.mensagem, /1 nota\(s\) de meses que a rotina da Domínio não lê mais.*812-ACASSIA · 012025 \(1\)/);
+        assert.equal(ultimoStatus.estado, 'aviso');
     } finally {
         s.close();
         fs.rmSync(pasta, { recursive: true, force: true });

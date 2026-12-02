@@ -9,6 +9,7 @@ const ROTULOS_LADO = { entrada: 'Entrada', saida: 'Saída' };
 const EXEMPLO_MODELO = {
     empresa: 'Pasta › EMPRESA - documento › 2026 › 10 - Outubro › Entrada › NF-e. Produtor com mais de uma inscrição ganha uma pasta por inscrição antes do ano.',
     mes: 'Pasta › 2026 › 10 - Outubro › EMPRESA - documento › Entrada › NF-e. Produtor com mais de uma inscrição ganha uma pasta por inscrição depois da empresa.',
+    dominio: 'Pasta › 96-ACASSIA COMERCIO › 102026, com entradas, saídas e todos os tipos juntos: o formato que a rotina automática da Domínio importa. O código e o apelido vêm da ficha da empresa no OneChat; empresa sem código fica em "_Sem codigo Dominio", e as canceladas em "_Canceladas".',
 };
 const EXEMPLO_FORMATO = {
     numero: 'Ex.: NF-e 004585 serie 2 - FORNECEDOR LTDA (12345678000190).xml. O emitente entra no nome quando não é a própria empresa, porque o número se repete entre fornecedores.',

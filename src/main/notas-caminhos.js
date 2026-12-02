@@ -3,6 +3,12 @@
 //
 // Modelo "empresa" (padrão):  <pasta>\<NOME - doc>\[<inscrição>]\<ano>\<10 - Outubro>\<Entrada|Saida>\<tipo>\<arquivo>
 // Modelo "mes":               <pasta>\<ano>\<10 - Outubro>\<NOME - doc>\[<inscrição>]\<Entrada|Saida>\<tipo>\<arquivo>
+// Modelo "dominio":           <pasta>\<Código-Apelido>\<MMAAAA>\<arquivo>   (rotina automática da Domínio)
+//                             <pasta>\_Canceladas\<Código-Apelido>\<MMAAAA>\<arquivo>
+//                             <pasta>\_Sem codigo Dominio\<NOME - doc>\[<inscrição>]\<MMAAAA>\<arquivo>
+//   Todos os tipos e lados juntos (a Domínio separa sozinha). O código e o apelido vêm prontos do
+//   servidor (`item.dominio`), resolvidos pela inscrição da nota ou pelo cliente.
+//   Plano: onechattotal/docs/plans/docsender-pastas-dominio.md.
 // O mês leva o número na frente para o Windows ordenar de janeiro a dezembro (e não por ordem
 // alfabética). A pasta de inscrição só existe para cliente com mais de uma (produtor rural): o
 // servidor manda `item.inscricao` só nesse caso.
@@ -13,7 +19,7 @@ const path = require('path');
 
 const ROTULO_TIPO = { nfe: 'NF-e', nfce: 'NFC-e', cte: 'CT-e', nfse: 'NFS-e' };
 const ROTULO_LADO = { entrada: 'Entrada', saida: 'Saida' };
-const MODELOS = ['empresa', 'mes'];
+const MODELOS = ['empresa', 'mes', 'dominio'];
 const SITUACOES_CANCELADAS = ['cancelada', 'substituida', 'denegada'];
 
 // Nome de pasta aceito pelo Windows: sem \ / : * ? " < > |, sem caractere de controle,
@@ -125,6 +131,55 @@ function comChave(caminho, chave) {
     return caminho.replace(/\.xml$/i, ` (${soDigitosChave(chave)}).xml`);
 }
 
+// ---------------------------------------------------------------- modelo "dominio"
+
+const PASTA_SEM_CODIGO = '_Sem codigo Dominio';
+const PASTA_CANCELADAS_DOMINIO = '_Canceladas';
+
+// '2026-10' → '102026' (a pasta da competência que a rotina procura). Sem data válida → 'Sem data'.
+function competenciaDominio(mes) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(mes || ''));
+    const n = m ? Number(m[2]) : 0;
+    if (!m || n < 1 || n > 12) return 'Sem data';
+    return `${m[2]}${m[1]}`;
+}
+
+// "96-ACASSIA COMERCIO", ou null quando o servidor não mandou código válido.
+function pastaCodigoDominio(dominio) {
+    const codigo = Number(dominio?.codigo);
+    if (!Number.isInteger(codigo) || codigo <= 0) return null;
+    const apelido = limparNome(dominio.apelido);
+    return apelido ? `${codigo}-${apelido}` : null;
+}
+
+// A rotina só lê a competência da execução ou a anterior. Nota de mês mais velho que isso, chegando
+// agora, não é importada sozinha.
+function rotinaNaoLeMais(mes, agora = new Date()) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(mes || ''));
+    if (!m) return false;
+    const nota = Number(m[1]) * 12 + Number(m[2]) - 1;
+    const atual = agora.getFullYear() * 12 + agora.getMonth();
+    return nota < atual - 1;
+}
+
+// `segmentos`: a pasta da empresa a partir da base — ['96-ACASSIA COMERCIO'] ou
+// ['_Sem codigo Dominio', 'NOME - doc', 'IE 112366406 - FAZ. X'].
+function caminhosDominio(item, { base, segmentos, formato }) {
+    if (!ROTULO_TIPO[item.tipo] || !ROTULO_LADO[item.lado]) throw new Error(`Nota com tipo ou lado desconhecido: ${item.tipo}/${item.lado}`);
+    if (!Array.isArray(segmentos) || !segmentos.length) throw new Error('Nota sem pasta de empresa');
+    const comp = competenciaDominio(item.mes);
+    const normalDir = path.join(base, ...segmentos, comp);
+    const canceladaDir = path.join(base, PASTA_CANCELADAS_DOMINIO, ...segmentos, comp);
+    const porChave = nomeArquivo(item.chave);
+    const arquivo = formato === 'numero' ? nomeArquivoPorNumero(item) : porChave;
+    return {
+        normal: path.join(normalDir, arquivo),
+        cancelada: path.join(canceladaDir, arquivo),
+        normalChave: path.join(normalDir, porChave),
+        canceladaChave: path.join(canceladaDir, porChave),
+    };
+}
+
 // Pasta da empresa no disco: no modelo "mes" ela fica dentro do ano e do mês.
 function raizDaEmpresa(item, { base, modelo, pastaEmpresa }) {
     return modelo === 'mes'
@@ -136,7 +191,8 @@ function raizDaEmpresa(item, { base, modelo, pastaEmpresa }) {
 // Devolve { normal, cancelada } — os dois lugares possíveis do arquivo — e
 // { normalChave, canceladaChave }: onde a nota estaria com o nome pela chave.
 // `pastaInscricao` null = sem o nível de inscrição.
-function caminhosDaNota(item, { base, modelo, pastaEmpresa, pastaInscricao = null, formato = 'chave' }) {
+function caminhosDaNota(item, { base, modelo, pastaEmpresa, pastaInscricao = null, formato = 'chave', segmentos }) {
+    if (modelo === 'dominio') return caminhosDominio(item, { base, segmentos, formato });
     const tipo = ROTULO_TIPO[item.tipo];
     const lado = ROTULO_LADO[item.lado];
     if (!tipo || !lado) throw new Error(`Nota com tipo ou lado desconhecido: ${item.tipo}/${item.lado}`);
@@ -178,4 +234,9 @@ module.exports = {
     nomePastaInscricao,
     acharPastaPorInscricao,
     ehPastaDeInscricao,
+    PASTA_SEM_CODIGO,
+    PASTA_CANCELADAS_DOMINIO,
+    competenciaDominio,
+    pastaCodigoDominio,
+    rotinaNaoLeMais,
 };

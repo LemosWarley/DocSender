@@ -30,7 +30,10 @@ const { existe, moveFile, emParalelo, estaDentroDe } = require('./arquivos');
 const {
     MODELOS, FORMATOS_NOME, nomePastaEmpresa, acharPastaPorDocumento, estaCancelada, caminhosDaNota, comChave,
     pastaOndeFicaAEmpresa, raizDaEmpresa, nomePastaInscricao, acharPastaPorInscricao, ehPastaDeInscricao,
+    PASTA_SEM_CODIGO, competenciaDominio, pastaCodigoDominio, rotinaNaoLeMais,
 } = require('./notas-caminhos');
+
+const MAX_PASTAS_LEMBRADAS = 20;
 
 const FUNCAO = `${API_BASE_URL}/functions/v1/onexml-sincronizar`;
 const INTERVALO_MS = 20 * 60 * 1000;
@@ -130,6 +133,7 @@ function criarListador() {
 function criarResolvedorDePastas(local) {
     const listar = criarListador();
     return async function pastasDaNota(item, nome) {
+        if (local.modelo === 'dominio') return pastasDominio(item, nome, local, listar);
         const onde = pastaOndeFicaAEmpresa(item, { base: local.pasta, modelo: local.modelo });
         const empresas = await listar(onde);
         let pastaEmpresa = acharPastaPorDocumento(empresas, item.documento);
@@ -146,6 +150,50 @@ function criarResolvedorDePastas(local) {
         const outras = [null, ...inscricoes.filter(ehPastaDeInscricao)].filter(p => p !== pastaInscricao);
         return { pastaEmpresa, pastaInscricao, outras };
     };
+}
+
+// Modelo "dominio": a pasta é "Código-Apelido" (vinda do servidor) ou, sem código,
+// "_Sem codigo Dominio\NOME - doc[\inscrição]". `outras` são os lugares onde a nota pode estar de
+// antes — as pastas de código que esta empresa já usou neste computador e a pasta "sem código"
+// dela —, para que trocar ou ganhar o código MOVA o arquivo em vez de baixar de novo.
+async function pastasDominio(item, nome, local, listar) {
+    const iguais = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const codigo = pastaCodigoDominio(item.dominio);
+    const semBase = path.join(local.pasta, PASTA_SEM_CODIGO);
+    const semEmpresas = await listar(semBase);
+    const semExistente = acharPastaPorDocumento(semEmpresas, item.documento);
+
+    let segmentos;
+    if (codigo) {
+        segmentos = [codigo];
+    } else {
+        const pastaSem = semExistente || nomePastaEmpresa(nome, item.documento);
+        if (!semExistente) semEmpresas.push(pastaSem);
+        segmentos = [PASTA_SEM_CODIGO, pastaSem];
+        if (item.inscricao) {
+            const insc = await listar(path.join(semBase, pastaSem));
+            const p = acharPastaPorInscricao(insc, item.inscricao) || nomePastaInscricao(item.inscricao);
+            if (!insc.includes(p)) insc.push(p);
+            segmentos.push(p);
+        }
+    }
+
+    local.dominioPastas = local.dominioPastas || {};
+    const usadas = local.dominioPastas[item.documento] || [];
+    if (codigo && !usadas.includes(codigo)) {
+        usadas.push(codigo);
+        while (usadas.length > MAX_PASTAS_LEMBRADAS) usadas.shift();
+    }
+    local.dominioPastas[item.documento] = usadas;
+
+    const outras = usadas.map(p => [p]);
+    if (semExistente) {
+        outras.push([PASTA_SEM_CODIGO, semExistente]);
+        for (const sub of await listar(path.join(semBase, semExistente))) {
+            if (ehPastaDeInscricao(sub)) outras.push([PASTA_SEM_CODIGO, semExistente, sub]);
+        }
+    }
+    return { segmentos, outras: outras.filter(o => !iguais(o, segmentos)) };
 }
 
 // ---------------------------------------------------------------- processamento
@@ -167,16 +215,22 @@ function lugaresPossiveis(c, chave) {
 }
 
 // Decide o que fazer com cada nota da página. Devolve as que precisam ser baixadas.
-async function separar(itens, nomes, local, pastasDaNota) {
+// `atrasadas` (só nas novidades do modelo "dominio"): conta as notas novas de meses que a rotina
+// da Domínio já não lê, por pasta e competência.
+async function separar(itens, nomes, local, pastasDaNota, atrasadas = null) {
     const baixar = [];
     let movidas = 0;
+    const dominio = local.modelo === 'dominio';
     for (const item of itens) {
-        const { pastaEmpresa, pastaInscricao, outras } = await pastasDaNota(item, nomes[item.documento]);
-        const opcoes = { base: local.pasta, modelo: local.modelo, pastaEmpresa, formato: local.formatoNome };
-        const c = caminhosDaNota(item, { ...opcoes, pastaInscricao });
+        const pastas = await pastasDaNota(item, nomes[item.documento]);
+        const opcoes = { base: local.pasta, modelo: local.modelo, pastaEmpresa: pastas.pastaEmpresa, formato: local.formatoNome };
+        // No modelo "dominio" a pasta é uma lista de segmentos; nos outros, empresa + inscrição.
+        const ondeFica = (alt) => (dominio ? { ...opcoes, segmentos: alt } : { ...opcoes, pastaInscricao: alt });
+        const c = caminhosDaNota(item, ondeFica(dominio ? pastas.segmentos : pastas.pastaInscricao));
         const chave = String(item.chave || '').replace(/\D/g, '');
-        // A nota pode estar na pasta de outra inscrição (reclassificada) ou sem o nível de inscrição.
-        const alternativos = outras.flatMap(p => lugaresPossiveis(caminhosDaNota(item, { ...opcoes, pastaInscricao: p }), chave));
+        // A nota pode estar na pasta de outra inscrição (reclassificada), sem o nível de inscrição,
+        // ou (Domínio) na pasta de um código antigo ou na "sem código".
+        const alternativos = pastas.outras.flatMap(p => lugaresPossiveis(caminhosDaNota(item, ondeFica(p)), chave));
         // Defesa extra: nada sai da pasta escolhida.
         if (![...lugaresPossiveis(c, chave), ...alternativos].every(p => estaDentroDe(local.pasta, p))) continue;
         const cancelada = estaCancelada(item.situacao);
@@ -204,6 +258,10 @@ async function separar(itens, nomes, local, pastasDaNota) {
             continue;
         }
         baixar.push({ item, destino });
+        if (atrasadas && dominio && !cancelada && rotinaNaoLeMais(item.mes)) {
+            const k = `${pastas.segmentos[pastas.segmentos.length - 1]} · ${competenciaDominio(item.mes)}`;
+            atrasadas[k] = (atrasadas[k] || 0) + 1;
+        }
     }
     return { baixar, movidas };
 }
@@ -232,12 +290,12 @@ async function baixarTodas(pendentes) {
 
 // Percorre as páginas de `novidades` a partir dos `cursores`. Grava o marcador só depois de a
 // página inteira estar na pasta: se a rodada cair no meio, a próxima recomeça dali.
-async function percorrer({ local, cursores, documento, aoAvancar, pastasDaNota }) {
+async function percorrer({ local, cursores, documento, aoAvancar, pastasDaNota, atrasadas = null }) {
     let total = { baixadas: 0, falhas: 0, movidas: 0 };
     for (let pagina = 0; pagina < MAX_PAGINAS_POR_RODADA; pagina++) {
         const r = await chamar({ acao: 'novidades', cursores: cursores || {}, ...(documento ? { documento } : {}) });
         if (!r.ativo) return { ...total, desligado: true };
-        const { baixar, movidas } = await separar(r.itens || [], r.nomes || {}, local, pastasDaNota);
+        const { baixar, movidas } = await separar(r.itens || [], r.nomes || {}, local, pastasDaNota, atrasadas);
         const { baixadas, falhas } = await baixarTodas(baixar);
         total = { baixadas: total.baixadas + baixadas, falhas: total.falhas + falhas, movidas: total.movidas + movidas };
         // Com falha de download o marcador NÃO avança: a página volta na próxima rodada, e o que
@@ -277,8 +335,9 @@ async function rodada() {
     }
 
     // 2. O que mudou desde a última rodada, em todas as empresas marcadas.
+    const atrasadas = local.modelo === 'dominio' ? {} : null;
     const g = await percorrer({
-        local, cursores: local.cursores, pastasDaNota,
+        local, cursores: local.cursores, pastasDaNota, atrasadas,
         aoAvancar: (c) => { local.cursores = c; gravarLocal(userId, local); },
     });
     if (g.desligado) { atualizarStatus({ estado: 'desligado', mensagem: '' }); return; }
@@ -304,6 +363,16 @@ async function rodada() {
         }
         local.multi[e.documento] = agora;
     }
+    // Modelo "dominio": o código da empresa (ou de uma fazenda) mudou ou chegou. O histórico volta,
+    // e o que já está na pasta é MOVIDO para a pasta nova (ver pastasDominio), sem baixar de novo.
+    local.dominioAssinatura = local.dominioAssinatura || {};
+    for (const e of cfg.empresas || []) {
+        const assinatura = JSON.stringify([e.dominio || null, e.dominio_inscricoes || []]);
+        if (local.modelo === 'dominio' && e.documento in local.dominioAssinatura && local.dominioAssinatura[e.documento] !== assinatura) {
+            delete local.iniciados[e.documento]; delete local.historico[e.documento];
+        }
+        local.dominioAssinatura[e.documento] = assinatura;
+    }
     gravarLocal(userId, local);
     for (const doc of marcadas) {
         if (local.iniciados[doc]) continue;
@@ -323,11 +392,24 @@ async function rodada() {
     if (soma.movidas) partes.push(`${soma.movidas} movida(s) ou renomeada(s)`);
     if (soma.falhas) partes.push(`${soma.falhas} não baixada(s) — nova tentativa na próxima rodada`);
     else if (incompleto) partes.push('ainda há mais notas; continua na próxima rodada');
+    let listaAtrasadas = [];
+    if (local.modelo === 'dominio') {
+        const semCodigo = (cfg.empresas || [])
+            .filter(e => marcadas.includes(e.documento) && !e.dominio && !(e.dominio_inscricoes || []).length).length;
+        if (semCodigo) partes.push(`${semCodigo} empresa(s) sem código da Domínio — as notas delas ficam em "${PASTA_SEM_CODIGO}" até o código ser cadastrado no OneChat`);
+        listaAtrasadas = Object.entries(atrasadas || {}).map(([onde, n]) => ({ onde, n }));
+        const totalAtrasadas = listaAtrasadas.reduce((s, a) => s + a.n, 0);
+        if (totalAtrasadas) {
+            const exemplos = listaAtrasadas.slice(0, 3).map(a => `${a.onde} (${a.n})`).join(', ');
+            partes.push(`${totalAtrasadas} nota(s) de meses que a rotina da Domínio não lê mais — importe pela importação manual: ${exemplos}${listaAtrasadas.length > 3 ? '…' : ''}`);
+        }
+    }
     atualizarStatus({
-        estado: soma.falhas ? 'aviso' : 'ok',
+        estado: soma.falhas || listaAtrasadas.length ? 'aviso' : 'ok',
         mensagem: partes.join(' · '),
         ultima: new Date().toISOString(),
         baixadasUltima: soma.baixadas,
+        atrasadas: listaAtrasadas,
     });
     // Ainda há o que baixar: não espera 20 minutos.
     if (incompleto && !soma.falhas) pedirDeNovo = true;

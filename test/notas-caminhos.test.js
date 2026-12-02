@@ -122,3 +122,31 @@ test('com inscrição: empresa > inscrição > ano > mês (modelo empresa) e ano
     assert.equal(caminhosDaNota(NOTA, { ...op, modelo: 'mes' }).normal,
         path.join(BASE, '2026', '10 - Outubro', 'JOAO - 12345678900', 'IE 1 - FAZ', 'Entrada', 'NF-e', `${NOTA.chave}.xml`));
 });
+
+// ---------------------------------------------------------------- modelo "dominio"
+const { competenciaDominio, pastaCodigoDominio, rotinaNaoLeMais, MODELOS } = require('../src/main/notas-caminhos');
+
+test('Domínio: Código-Apelido, competência MMAAAA e tudo junto na mesma pasta', () => {
+    assert.ok(MODELOS.includes('dominio'));
+    assert.equal(competenciaDominio('2026-11'), '112026');
+    assert.equal(competenciaDominio('xx'), 'Sem data');
+    assert.equal(pastaCodigoDominio({ codigo: 96, apelido: 'ACASSIA COMERCIO' }), '96-ACASSIA COMERCIO');
+    assert.equal(pastaCodigoDominio(null), null);
+    assert.equal(pastaCodigoDominio({ codigo: 0, apelido: 'X' }), null);
+    assert.equal(pastaCodigoDominio({ codigo: 5, apelido: '  ' }), null);
+    const entrada = caminhosDaNota(NOTA, { base: BASE, modelo: 'dominio', segmentos: ['96-ACASSIA COMERCIO'] });
+    const saida = caminhosDaNota({ ...NOTA, tipo: 'nfse', lado: 'saida' }, { base: BASE, modelo: 'dominio', segmentos: ['96-ACASSIA COMERCIO'] });
+    assert.equal(entrada.normal, path.join(BASE, '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`));
+    assert.equal(path.dirname(saida.normal), path.dirname(entrada.normal), 'entrada, saída e tipos na mesma pasta');
+    assert.equal(entrada.cancelada, path.join(BASE, '_Canceladas', '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`), 'cancelada fora do alcance da rotina');
+    assert.throws(() => caminhosDaNota(NOTA, { base: BASE, modelo: 'dominio', segmentos: [] }));
+});
+
+test('Domínio: a rotina lê só o mês da execução e o anterior', () => {
+    const dez = new Date(2026, 11, 2);
+    assert.equal(rotinaNaoLeMais('2026-12', dez), false);
+    assert.equal(rotinaNaoLeMais('2026-11', dez), false);
+    assert.equal(rotinaNaoLeMais('2026-10', dez), true);
+    assert.equal(rotinaNaoLeMais('2025-12', new Date(2026, 0, 5)), false, 'virada do ano');
+    assert.equal(rotinaNaoLeMais('2025-11', new Date(2026, 0, 5)), true);
+});

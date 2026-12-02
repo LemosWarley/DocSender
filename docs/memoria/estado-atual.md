@@ -1,10 +1,20 @@
 # Estado atual
 
-**Última atualização:** 2026-11-15
+**Última atualização:** 2026-12-02
 
 ## Onde o projeto está
 
-**2026-11-15 — 1.2.5 gerada, NÃO publicada (a 1.2.3 e a 1.2.4 nunca foram publicadas: pule-as).**
+**2026-12-02 — 1.2.6 gerada, NÃO publicada.** Em produção (`app_versions`, conferido hoje) está a
+**1.2.5**, atual desde 2026-11-18. `dist/DocSender Setup 1.2.6.exe` (115,7 MB, sha256 `d25d2a0c…511f`).
+É a 1.2.5 + **modelo de pastas "Domínio"** em "Baixar notas": `<pasta>\Código-Apelido\MMAAAA\` com
+todos os tipos e lados juntos, que a rotina automática da Domínio importa. `_Canceladas\…` e
+`_Sem codigo Dominio\NOME - doc\[IE …]\…` para empresa sem código. O código vem pronto do servidor
+(`item.dominio`, cadastrado no OneChat em Empresas Clientes → "Importar os códigos da Domínio").
+Quando o código muda ou chega, o histórico da empresa volta e cada arquivo é MOVIDO. Nota nova de mês
+que a rotina não lê mais aparece num aviso na linha de status. 42 testes. Plano:
+`onechattotal/docs/plans/docsender-pastas-dominio.md`.
+
+**2026-11-15 — 1.2.5 gerada (publicada em 2026-11-18). A 1.2.3 e a 1.2.4 nunca foram publicadas.**
 `dist/DocSender Setup 1.2.5.exe` (121 MB, sha256 `0e393a75…4a44`), conferido no `app.asar`. É a 1.2.2 +
 "Baixar notas" + nome pelo número + **pastas `Ano › 10 - Outubro`** (mês pelo nome, com o número na
 frente para ordenar) + **pasta por inscrição estadual** para cliente com mais de uma (produtor):
