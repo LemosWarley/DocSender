@@ -4,8 +4,10 @@
 
 ## Onde o projeto está
 
-**2026-12-02 — 1.2.6 gerada, NÃO publicada.** Em produção (`app_versions`, conferido hoje) está a
-**1.2.5**, atual desde 2026-11-18. `dist/DocSender Setup 1.2.6.exe` (115,7 MB, sha256 `d25d2a0c…511f`).
+**2026-12-02 — 1.2.6 PUBLICADA e marcada como atual** (`app_versions`; antes era a 1.2.5, desde
+2026-11-18). Subida pela API direto ao bucket `documentos` (`DocSenderSetup_v1.2.6.exe`, 121.271.024
+bytes), e o `docsender-download` entrega esse arquivo (conferido). Não foi instalada numa máquina antes
+de virar a atual. `dist/DocSender Setup 1.2.6.exe` (115,7 MB, sha256 `d25d2a0c…511f`).
 É a 1.2.5 + **modelo de pastas "Domínio"** em "Baixar notas": `<pasta>\Código-Apelido\MMAAAA\` com
 todos os tipos e lados juntos, que a rotina automática da Domínio importa. `_Canceladas\…` e
 `_Sem codigo Dominio\NOME - doc\[IE …]\…` para empresa sem código. O código vem pronto do servidor
