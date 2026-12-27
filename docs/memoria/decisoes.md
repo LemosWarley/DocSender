@@ -5,6 +5,18 @@
 
 Mais recentes no topo.
 
+## 2026-12-04 — Domínio por modelo/lado na 1.2.7
+
+Warley autorizou implementação e geração. Sete raízes importáveis conforme PDF; código/IE continuam
+resolvidos no servidor. `lado_cte` aditivo mantém compatibilidade com o app antigo; layout 2 é
+obrigatório antes de reorganizar. Histórico das empresas selecionadas volta uma vez por versão de
+leiaute; arquivos são conferidos pelo conteúdo/chave e movidos individualmente. Cache de diretório
+por página evita consultas de rede para cada candidato. Reservar nomes também para downloads da
+mesma página evita sobrescrita. Notas atrasadas têm resumo persistente; ajuda mostra os sete caminhos.
+Servidor v37/migration `20261204150000` publicado, 46 testes passam e UI em perfil falso conferida.
+Instalador gerado e conferido: 121.272.732 bytes, SHA-256 `2236b6cc…48272d0`. Sem publicar no catálogo,
+sem instalar ou mover acervo real.
+
 ---
 
 ## 2026-11-15 — "Baixar notas": a tela é do app, a escolha é do servidor, a pasta é do computador

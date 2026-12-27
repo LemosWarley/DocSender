@@ -9,7 +9,7 @@ const ROTULOS_LADO = { entrada: 'Entrada', saida: 'Saída' };
 const EXEMPLO_MODELO = {
     empresa: 'Pasta › EMPRESA - documento › 2026 › 10 - Outubro › Entrada › NF-e. Produtor com mais de uma inscrição ganha uma pasta por inscrição antes do ano.',
     mes: 'Pasta › 2026 › 10 - Outubro › EMPRESA - documento › Entrada › NF-e. Produtor com mais de uma inscrição ganha uma pasta por inscrição depois da empresa.',
-    dominio: 'Pasta › 96-ACASSIA COMERCIO › 102026, com entradas, saídas e todos os tipos juntos: o formato que a rotina automática da Domínio importa. O código e o apelido vêm da ficha da empresa no OneChat; empresa sem código fica em "_Sem codigo Dominio", e as canceladas em "_Canceladas".',
+    dominio: 'Pasta › NFe › Entradas › 96-ACASSIA COMERCIO › 102026. Uma pasta por modelo e lado. Código e apelido vêm da ficha da empresa no OneChat. Ao atualizar da 1.2.6, os arquivos das empresas selecionadas são reorganizados: pause as rotinas da Domínio até terminar e configure os caminhos abaixo.',
 };
 const EXEMPLO_FORMATO = {
     numero: 'Ex.: NF-e 004585 serie 2 - FORNECEDOR LTDA (12345678000190).xml. O emitente entra no nome quando não é a própria empresa, porque o número se repete entre fornecedores.',
@@ -72,6 +72,22 @@ function renderTopoNotas() {
         b.classList.toggle('active', b.dataset.modelo === notas.modelo);
     });
     $('notasModeloExemplo').textContent = EXEMPLO_MODELO[notas.modelo];
+    const guia = $('notasDominioGuia');
+    guia.hidden = notas.modelo !== 'dominio';
+    guia.textContent = '';
+    if (notas.modelo === 'dominio') {
+        const intro = document.createElement('p');
+        intro.textContent = 'Na Domínio, escolha “Sempre da pasta da competência da execução da rotina”. O Caminho de cada rotina aponta para:';
+        guia.appendChild(intro);
+        for (const pasta of ['NFe\\Entradas', 'NFe\\Saidas', 'NFCe\\Saidas', 'CTe\\Tomados', 'CTe\\Emitidos', 'NFSe\\Tomados', 'NFSe\\Prestados']) {
+            const linha = document.createElement('div');
+            linha.textContent = `${notas.pasta || 'Pasta escolhida'}\\${pasta}`;
+            guia.appendChild(linha);
+        }
+        const ajuda = document.createElement('p');
+        ajuda.textContent = 'CTe\\Outros e NFCe\\Entradas ficam só para conferência, sem rotina. Canceladas, sem código e sem data ficam separadas. Marque na Domínio apenas empresas com código cadastrado. Se as entradas já são escrituradas pelo TXT do OneApura, mantenha a rotina de XML de entradas desligada para elas. O download não confirma a importação: confira o relatório da Domínio.';
+        guia.appendChild(ajuda);
+    }
     document.querySelectorAll('#notasFormato button').forEach(b => {
         b.classList.toggle('active', b.dataset.formato === notas.formatoNome);
     });
@@ -212,7 +228,7 @@ $('chkNotasAtivo').addEventListener('change', (e) => { notas.ativo = e.target.ch
 $('chkNotasNovas').addEventListener('change', (e) => { notas.incluirNovas = e.target.checked; marcarSujo(); });
 $('btnNotasPasta').addEventListener('click', async () => {
     const f = await window.electronAPI.selectFolder();
-    if (f) { notas.pasta = f; mostrarCaminho($('notasPasta'), f); marcarSujo(); }
+    if (f) { notas.pasta = f; renderTopoNotas(); marcarSujo(); }
 });
 document.querySelectorAll('#notasModelo button').forEach(b => b.addEventListener('click', () => {
     notas.modelo = b.dataset.modelo; marcarSujo(); renderTopoNotas();

@@ -1,5 +1,14 @@
 # Armadilhas
 
+## Migrar Domínio exige procurar estrutura antiga e reservar nomes pendentes (2026-12-04)
+
+Mudar só caminhos deixava XMLs importáveis na raiz 1.2.6 e baixava cópias no leiaute novo. A 1.2.7
+refaz histórico e confere conteúdo/chave em caminhos antigos/novos; não renomear a pasta inteira,
+pois cliente e fazendas podem compartilhar um código antigo. Confirmar destino antes de remover
+cópias. Duas notas da mesma página ainda não existem no disco: reservar também os nomes dos
+downloads pendentes. Os testes de migração e colisão cobrem isso. `lado` legado não identifica
+tomador do CT-e: usar `lado_cte`, e exigir `dominio_layout: 2` antes de tocar no acervo.
+
 <!-- Coisas que já quebraram, já custaram tempo, ou que parecem erradas mas estão certas. -->
 
 ---

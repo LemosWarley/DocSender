@@ -72,6 +72,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.on('notas-status', (event, data) => callback(data));
     },
 
+    // --- Arquivos do OneApura (pasta da rotina automática da Domínio) ---
+    oneapuraConfig: () => ipcRenderer.invoke('oneapura-config'),
+    oneapuraSalvar: (dados) => ipcRenderer.invoke('oneapura-salvar', dados),
+    oneapuraSincronizar: () => ipcRenderer.invoke('oneapura-sincronizar'),
+    oneapuraAbrirPasta: () => ipcRenderer.invoke('oneapura-abrir-pasta'),
+    onOneapuraStatus: (callback) => {
+        ipcRenderer.on('oneapura-status', (event, data) => callback(data));
+    },
+
     // --- Certificados ---
     selectCertFolder: () => ipcRenderer.invoke('select-cert-folder'),
     unlockCertificates: (passwordsToTry) => ipcRenderer.invoke('unlock-certificates', passwordsToTry),

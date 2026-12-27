@@ -6,6 +6,7 @@
 //   certificados.js  certificados digitais
 //   janela.js        janela, bandeja, configurações
 //   notas.js         "Baixar notas": XML do OneXml numa pasta do computador
+//   oneapura.js      "Arquivos do OneApura": arquivo liberado, na pasta da rotina da Domínio
 const { app, powerMonitor } = require('electron');
 const path = require('path');
 
@@ -27,12 +28,14 @@ const sessao = require('./main/sessao');
 const envio = require('./main/envio');
 const certificados = require('./main/certificados');
 const notas = require('./main/notas');
+const oneapura = require('./main/oneapura');
 
 janela.registrarIpc();
 sessao.registrarIpc();
 envio.registrarIpc();
 certificados.registrarIpc();
 notas.registrarIpc();
+oneapura.registrarIpc();
 
 app.whenReady().then(() => {
     janela.criarJanela();
@@ -44,6 +47,7 @@ app.whenReady().then(() => {
     certificados.iniciar();
     // Baixar notas: sem sessão ou desligado, cada rodada sai na primeira checagem.
     notas.iniciar();
+    oneapura.iniciar();
 
     // Ao voltar da suspensão o intervalo de 5 min está atrasado e o access token
     // provavelmente venceu. Revalida na hora e destrava a fila, em vez de deixar

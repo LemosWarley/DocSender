@@ -49,9 +49,9 @@ function servidor() {
             const cur = { em: '2026-11-15T00:00:00.000Z', id: null };
             if (b.acao === 'config') {
                 return json({
-                    ativo: srv.ativo, incluir_novas: false, modulos: { busca_xml: true, busca_nfse: true },
+                    ativo: srv.ativo, dominio_layout: srv.layout ?? 2, incluir_novas: false, modulos: { busca_xml: true, busca_nfse: true },
                     empresas: [
-                        { documento: DOC, nome: 'ACME/GO LTDA', tipos_permitidos: ['nfe'], marcada: true, tipos: ['nfe'], lados: ['entrada', 'saida'], multi_inscricao: !!srv.multi, dominio: srv.dominio || null, dominio_inscricoes: [] },
+                        { documento: DOC, nome: 'ACME/GO LTDA', tipos_permitidos: ['nfe'], marcada: true, tipos: srv.tipos || ['nfe'], lados: ['entrada', 'saida'], multi_inscricao: !!srv.multi, dominio: srv.dominio || null, dominio_inscricoes: srv.inscricoes || [] },
                         { documento: OUTRO, nome: 'OUTRA', tipos_permitidos: ['nfe'], marcada: false, tipos: ['nfe'], lados: ['entrada', 'saida'] },
                     ],
                 });
@@ -238,15 +238,15 @@ test('Domínio: sem código, código que chega, código que muda, cancelada e no
         // 1. Sem código: vai para "_Sem codigo Dominio", e a tela avisa.
         srv.historico = [nota(idA, A, { mes: mesAtual, dominio: null })];
         await notas.sincronizar();
-        assert.ok(fs.existsSync(arq('_Sem codigo Dominio', `ACME GO LTDA - ${DOC}`)), 'pasta da empresa sem código');
+        assert.ok(fs.existsSync(arq('_Sem codigo Dominio', 'NFe', 'Entradas', `ACME GO LTDA - ${DOC}`)), 'pasta da empresa sem código');
         assert.match(ultimoStatus.mensagem, /1 empresa\(s\) sem código da Domínio/);
 
         // 2. O código chegou: o histórico volta e o arquivo é MOVIDO para Código-Apelido.
         srv.dominio = { codigo: 96, apelido: 'ACASSIA COMERCIO' }; srv.pedidosLinks = [];
         srv.historico = [nota(idA, A, { mes: mesAtual, dominio: srv.dominio })];
         await notas.sincronizar();
-        assert.ok(fs.existsSync(arq('96-ACASSIA COMERCIO')), 'foi para 96-ACASSIA COMERCIO');
-        assert.ok(!fs.existsSync(arq('_Sem codigo Dominio', `ACME GO LTDA - ${DOC}`)), 'e saiu da "sem código"');
+        assert.ok(fs.existsSync(arq('NFe', 'Entradas', '96-ACASSIA COMERCIO')), 'foi para 96-ACASSIA COMERCIO');
+        assert.ok(!fs.existsSync(arq('_Sem codigo Dominio', 'NFe', 'Entradas', `ACME GO LTDA - ${DOC}`)), 'e saiu da "sem código"');
         assert.deepEqual(srv.pedidosLinks, [], 'sem baixar de novo');
         assert.doesNotMatch(ultimoStatus.mensagem, /sem código/);
 
@@ -254,25 +254,123 @@ test('Domínio: sem código, código que chega, código que muda, cancelada e no
         srv.dominio = { codigo: 812, apelido: 'ACASSIA' };
         srv.historico = [nota(idA, A, { mes: mesAtual, dominio: srv.dominio })];
         await notas.sincronizar();
-        assert.ok(fs.existsSync(arq('812-ACASSIA')), 'foi para 812-ACASSIA');
-        assert.ok(!fs.existsSync(arq('96-ACASSIA COMERCIO')), 'e saiu da pasta do código antigo');
+        assert.ok(fs.existsSync(arq('NFe', 'Entradas', '812-ACASSIA')), 'foi para 812-ACASSIA');
+        assert.ok(!fs.existsSync(arq('NFe', 'Entradas', '96-ACASSIA COMERCIO')), 'e saiu da pasta do código antigo');
         assert.deepEqual(srv.pedidosLinks, [], 'ainda sem baixar de novo');
 
         // 4. Cancelada: vai para "_Canceladas", fora do alcance da rotina.
         srv.global = [nota(idA, A, { mes: mesAtual, dominio: srv.dominio, situacao: 'cancelada' })];
         await notas.sincronizar();
-        assert.ok(fs.existsSync(arq('_Canceladas', '812-ACASSIA')), 'cancelada em _Canceladas');
-        assert.ok(!fs.existsSync(arq('812-ACASSIA')));
+        assert.ok(fs.existsSync(arq('_Canceladas', 'NFe', 'Entradas', '812-ACASSIA')), 'cancelada em _Canceladas');
+        assert.ok(!fs.existsSync(arq('NFe', 'Entradas', '812-ACASSIA')));
 
         // 5. Nota nova de um mês que a rotina não lê mais: baixa e avisa.
         const V = '52250111871237000164550020000000221000000022';
         srv.global = [nota('c0000000-0000-4000-8000-000000000022', V, { mes: '2025-01', dominio: srv.dominio })];
         await notas.sincronizar();
-        assert.ok(fs.existsSync(path.join(pasta, '812-ACASSIA', '012025', `${V}.xml`)));
-        assert.match(ultimoStatus.mensagem, /1 nota\(s\) de meses que a rotina da Domínio não lê mais.*812-ACASSIA · 012025 \(1\)/);
+        assert.ok(fs.existsSync(path.join(pasta, 'NFe', 'Entradas', '812-ACASSIA', '012025', `${V}.xml`)));
+        assert.match(ultimoStatus.mensagem, /notas de meses que a rotina da Domínio não lê mais.*812-ACASSIA · 012025/);
         assert.equal(ultimoStatus.estado, 'aviso');
+        await notas.sincronizar();
+        assert.match(ultimoStatus.mensagem, /012025/, 'aviso de mês antigo persiste');
     } finally {
         s.close();
         fs.rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('Domínio 1.2.6 → 1.2.7: migra histórico, CT-e por papel, colisão e retomada sem baixar', async () => {
+    const s = servidor();
+    await new Promise(r => s.listen(0, '127.0.0.1', r));
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-migracao-'));
+    const codigo = { codigo: 96, apelido: 'ACASSIA' };
+    const legado = path.join(pasta, '96-ACASSIA', '112026');
+    const lista = [
+        nota('1', '1001', { tipo: 'nfe', lado: 'entrada' }),
+        nota('2', '1002', { tipo: 'nfe', lado: 'saida' }),
+        nota('3', '1003', { tipo: 'nfce', lado: 'saida' }),
+        nota('4', '1004', { tipo: 'cte', lado_cte: 'entrada' }),
+        nota('5', '1005', { tipo: 'cte', lado: 'saida', lado_cte: 'saida' }),
+        nota('6', '1006', { tipo: 'nfse', lado: 'entrada' }),
+        nota('7', '1007', { tipo: 'nfse', lado: 'saida' }),
+        nota('8', '1008', { tipo: 'cte', lado_cte: 'outros' }),
+    ].map(n => ({ ...n, dominio: codigo, mes: '2026-11' }));
+    const dados = { [`notas.${USER}`]: { pasta, modelo: 'dominio', formatoNome: 'chave', iniciados: { [DOC]: true } } };
+    Object.assign(srv, { layout: 2, ativo: true, multi: false, tipos: ['nfe', 'nfce', 'cte', 'nfse'], dominio: codigo, inscricoes: [{ codigo: 165, apelido: 'FAZENDA', ie: '1' }], global: [], historico: lista, pedidosLinks: [], chamadas: [], entregues: new Map() });
+    try {
+        fs.mkdirSync(legado, { recursive: true });
+        for (const n of lista) fs.writeFileSync(path.join(legado, `${n.chave}.xml`), `<XML>${n.chave}</XML>`);
+        // Um arquivo já chegou ao destino antes de uma interrupção, mas a cópia antiga ficou.
+        const destino = path.join(pasta, 'NFe', 'Entradas', '96-ACASSIA', '112026', '1001.xml');
+        fs.mkdirSync(path.dirname(destino), { recursive: true });
+        fs.writeFileSync(destino, '<XML>1001</XML>');
+        // Outra chave já ocupa o nome de destino da NF-e de saída: preservar e usar sufixo.
+        const colisao = path.join(pasta, 'NFe', 'Saidas', '96-ACASSIA', '112026', '1002.xml');
+        fs.mkdirSync(path.dirname(colisao), { recursive: true });
+        fs.writeFileSync(colisao, '<XML>9999</XML>');
+        const notas = carregarNotasComDubles(s.address().port, dados);
+        await notas.sincronizar();
+        assert.deepEqual(srv.pedidosLinks, []);
+        assert.deepEqual(fs.readdirSync(legado), [], 'sem cópias na estrutura antiga');
+        for (const [indice, rota] of ['NFe/Entradas', 'NFe/Saidas', 'NFCe/Saidas', 'CTe/Tomados', 'CTe/Emitidos', 'NFSe/Tomados', 'NFSe/Prestados', 'CTe/Outros'].entries()) {
+            const n = lista[indice];
+            const nome = n.chave === '1002' ? '1002 (1002).xml' : `${n.chave}.xml`;
+            assert.equal(fs.readFileSync(path.join(pasta, ...rota.split('/'), '96-ACASSIA', '112026', nome), 'utf8'), `<XML>${n.chave}</XML>`);
+        }
+        assert.equal(fs.readFileSync(colisao, 'utf8'), '<XML>9999</XML>');
+        const agora = new Date();
+        const anterior = new Date(agora.getFullYear(), agora.getMonth() - 1, 1);
+        for (const d of [agora, anterior]) {
+            const comp = `${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
+            assert.ok(fs.existsSync(path.join(pasta, 'CTe', 'Tomados', '165-FAZENDA', comp)), 'fazenda sem nota tem pasta');
+        }
+        assert.equal(dados[`notas.${USER}`].reorganizando, false);
+        srv.global = [{ ...lista[7], lado_cte: 'entrada' }];
+        await notas.sincronizar();
+        assert.ok(!fs.existsSync(path.join(pasta, 'CTe', 'Outros', '96-ACASSIA', '112026', '1008.xml')));
+        assert.ok(fs.existsSync(path.join(pasta, 'CTe', 'Tomados', '96-ACASSIA', '112026', '1008.xml')), 'CT-e reclassificado é movido');
+        await notas.sincronizar();
+        assert.deepEqual(srv.pedidosLinks, [], 'reexecução sem download');
+    } finally {
+        s.close(); fs.rmSync(pasta, { recursive: true, force: true });
+        srv.tipos = null; srv.inscricoes = [];
+    }
+});
+
+test('Domínio: servidor antigo bloqueia antes de mover ou criar diretório', async () => {
+    const s = servidor();
+    await new Promise(r => s.listen(0, '127.0.0.1', r));
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-contrato-'));
+    Object.assign(srv, { layout: 1, ativo: true, chamadas: [] });
+    try {
+        const notas = carregarNotasComDubles(s.address().port, { [`notas.${USER}`]: { pasta, modelo: 'dominio' } });
+        await notas.sincronizar();
+        assert.equal(ultimoStatus.estado, 'erro');
+        assert.match(ultimoStatus.mensagem, /servidor precisa/);
+        assert.deepEqual(fs.readdirSync(pasta), []);
+        assert.deepEqual(srv.chamadas, ['config']);
+    } finally {
+        srv.layout = 2;
+        s.close(); fs.rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('Domínio: duas notas com mesmo nome na mesma página preservam os dois XMLs', async () => {
+    const s = servidor();
+    await new Promise(r => s.listen(0, '127.0.0.1', r));
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-colisao-'));
+    const dominio = { codigo: 96, apelido: 'ACASSIA' };
+    Object.assign(srv, { layout: 2, ativo: true, dominio, global: [], historico: [
+        nota('colisao1','12345',{numero:'42',serie:'1',emitente_doc:DOC,dominio}),
+        nota('colisao2','67890',{numero:'42',serie:'1',emitente_doc:DOC,dominio}),
+    ], pedidosLinks: [], chamadas: [], entregues: new Map() });
+    try {
+        const notas=carregarNotasComDubles(s.address().port,{[`notas.${USER}`]:{pasta,modelo:'dominio',formatoNome:'numero'}});
+        await notas.sincronizar();
+        const onde=path.join(pasta,'NFe','Entradas','96-ACASSIA','102026');
+        assert.match(fs.readFileSync(path.join(onde,'NF-e 000042 serie 1.xml'),'utf8'),/12345/);
+        assert.match(fs.readFileSync(path.join(onde,'NF-e 000042 serie 1 (67890).xml'),'utf8'),/67890/);
+    } finally {
+        s.close(); fs.rmSync(pasta,{recursive:true,force:true});
     }
 });

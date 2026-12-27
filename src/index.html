@@ -61,6 +61,10 @@
                     <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 11v6"/><polyline points="9 14 12 17 15 14"/></svg>
                     <span>Baixar notas</span>
                 </button>
+                <button id="navOneapura" class="nav-btn">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Arquivos do OneApura</span>
+                </button>
                 <button id="navConfiguracoes" class="nav-btn">
                     <svg class="icon" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
                     <span>Configurações</span>
@@ -356,6 +360,7 @@
                                     <button data-modelo="dominio">Domínio</button>
                                 </div>
                             </div>
+                            <div id="notasDominioGuia" class="setting-desc" hidden></div>
                             <div class="setting-row">
                                 <div class="setting-info">
                                     <div class="setting-title">Nome do arquivo</div>
@@ -392,6 +397,76 @@
                     <div class="notas-rodape">
                         <span class="muted" id="notasStatus"></span>
                         <button id="btnNotasSalvar" class="btn btn-primary">Salvar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== Arquivos do OneApura (rotina automática da Domínio) ===== -->
+            <section id="sectionOneapura" class="section" style="display: none;">
+                <div class="page-header">
+                    <div>
+                        <h1>Arquivos do OneApura</h1>
+                        <p class="muted">O arquivo do mês que você libera no OneApura cai sozinho na pasta que a Domínio importa.</p>
+                    </div>
+                    <div class="page-actions">
+                        <button id="btnOneapuraAbrirPasta" class="btn btn-secondary" title="Abrir a pasta no Windows">Abrir pasta</button>
+                        <button id="btnOneapuraSincronizar" class="btn btn-secondary" title="Procurar arquivos liberados agora">
+                            <svg class="icon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                            Buscar agora
+                        </button>
+                    </div>
+                </div>
+
+                <div id="oneapuraAviso" class="notas-aviso" style="display: none;"></div>
+
+                <div id="oneapuraConteudo" style="display: none;">
+                    <div class="settings-group">
+                        <div class="card settings-card">
+                            <div class="setting-row">
+                                <div class="setting-info">
+                                    <div class="setting-title">Receber os arquivos neste computador</div>
+                                    <div class="setting-desc">A cada 10 minutos o app procura arquivos liberados. Ligue só no computador em que a Domínio importa. Não muda nada em "Baixar notas".</div>
+                                </div>
+                                <label class="switch"><input type="checkbox" id="chkOneapuraAtivo"><span class="slider"></span></label>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-info">
+                                    <div class="setting-title">Pasta</div>
+                                    <div class="setting-desc">Na Domínio Web, use uma pasta do disco C.</div>
+                                    <input type="text" id="oneapuraPasta" class="path-input" readonly placeholder="Nenhuma pasta selecionada">
+                                </div>
+                                <button id="btnOneapuraPasta" class="btn btn-secondary">Escolher</button>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-info">
+                                    <div class="setting-title">Na Domínio</div>
+                                    <div class="setting-desc">Crie uma rotina só para "Leiaute Domínio Sistemas com Separador", com "Sempre da pasta da competência da execução da rotina". O Caminho é <strong id="oneapuraCaminho"></strong>. Na Domínio Web, o disco C aparece como M.</div>
+                                </div>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-info">
+                                    <div class="setting-title">Todas as empresas</div>
+                                    <div class="setting-desc">Recebe o arquivo de toda empresa liberada, inclusive das que entrarem depois. Desligue para escolher abaixo.</div>
+                                </div>
+                                <label class="switch"><input type="checkbox" id="chkOneapuraTodas"><span class="slider"></span></label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="settings-group">
+                        <h2>Empresas <span class="count" id="oneapuraContagem"></span></h2>
+                        <div class="toolbar">
+                            <label class="search">
+                                <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                <input type="text" id="oneapuraBusca" placeholder="Buscar empresa pelo nome, código ou documento" autocomplete="off">
+                            </label>
+                        </div>
+                        <div class="card notas-lista" id="oneapuraLista"></div>
+                    </div>
+
+                    <div class="notas-rodape">
+                        <span class="muted" id="oneapuraStatus"></span>
+                        <button id="btnOneapuraSalvar" class="btn btn-primary">Salvar</button>
                     </div>
                 </div>
             </section>
@@ -487,5 +562,6 @@
 
 <script src="renderer.js"></script>
 <script src="notas-tela.js"></script>
+<script src="oneapura-tela.js"></script>
 </body>
 </html>

@@ -126,7 +126,7 @@ test('com inscrição: empresa > inscrição > ano > mês (modelo empresa) e ano
 // ---------------------------------------------------------------- modelo "dominio"
 const { competenciaDominio, pastaCodigoDominio, rotinaNaoLeMais, MODELOS } = require('../src/main/notas-caminhos');
 
-test('Domínio: Código-Apelido, competência MMAAAA e tudo junto na mesma pasta', () => {
+test('Domínio: modelo e lado acima de Código-Apelido e competência MMAAAA', () => {
     assert.ok(MODELOS.includes('dominio'));
     assert.equal(competenciaDominio('2026-11'), '112026');
     assert.equal(competenciaDominio('xx'), 'Sem data');
@@ -136,10 +136,27 @@ test('Domínio: Código-Apelido, competência MMAAAA e tudo junto na mesma pasta
     assert.equal(pastaCodigoDominio({ codigo: 5, apelido: '  ' }), null);
     const entrada = caminhosDaNota(NOTA, { base: BASE, modelo: 'dominio', segmentos: ['96-ACASSIA COMERCIO'] });
     const saida = caminhosDaNota({ ...NOTA, tipo: 'nfse', lado: 'saida' }, { base: BASE, modelo: 'dominio', segmentos: ['96-ACASSIA COMERCIO'] });
-    assert.equal(entrada.normal, path.join(BASE, '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`));
-    assert.equal(path.dirname(saida.normal), path.dirname(entrada.normal), 'entrada, saída e tipos na mesma pasta');
-    assert.equal(entrada.cancelada, path.join(BASE, '_Canceladas', '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`), 'cancelada fora do alcance da rotina');
+    assert.equal(entrada.normal, path.join(BASE, 'NFe', 'Entradas', '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`));
+    assert.equal(saida.normal, path.join(BASE, 'NFSe', 'Prestados', '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`));
+    assert.equal(entrada.cancelada, path.join(BASE, '_Canceladas', 'NFe', 'Entradas', '96-ACASSIA COMERCIO', '102026', `${NOTA.chave}.xml`), 'cancelada fora do alcance da rotina');
     assert.throws(() => caminhosDaNota(NOTA, { base: BASE, modelo: 'dominio', segmentos: [] }));
+});
+
+test('Domínio: sete rotinas, CT-e de outros papéis e dados incompletos fora da importação', () => {
+    const { modeloDominio } = require('../src/main/notas-caminhos');
+    for (const [tipo, lado, lado_cte, pasta] of [
+        ['nfe', 'entrada', null, ['NFe', 'Entradas']], ['nfe', 'saida', null, ['NFe', 'Saidas']],
+        ['nfce', 'saida', null, ['NFCe', 'Saidas']], ['nfce', 'entrada', null, ['NFCe', 'Entradas']],
+        ['cte', 'entrada', 'entrada', ['CTe', 'Tomados']], ['cte', 'saida', 'saida', ['CTe', 'Emitidos']],
+        ['cte', 'entrada', 'outros', ['CTe', 'Outros']], ['cte', 'entrada', undefined, ['CTe', 'Outros']],
+        ['nfse', 'entrada', null, ['NFSe', 'Tomados']], ['nfse', 'saida', null, ['NFSe', 'Prestados']],
+    ]) assert.deepEqual(modeloDominio({ tipo, lado, lado_cte }), pasta);
+    const op = { base: BASE, modelo: 'dominio', segmentos: ['_Sem codigo Dominio', 'JOAO - 12345678900', 'IE 1'] };
+    assert.equal(caminhosDaNota(NOTA, op).normal, path.join(BASE, '_Sem codigo Dominio', 'NFe', 'Entradas', 'JOAO - 12345678900', 'IE 1', '102026', `${NOTA.chave}.xml`));
+    assert.equal(caminhosDaNota({ ...NOTA, mes: 'sem-data' }, { ...op, segmentos: ['96-ACASSIA'] }).normal,
+        path.join(BASE, '_Sem data', 'NFe', 'Entradas', '96-ACASSIA', 'Sem data', `${NOTA.chave}.xml`));
+    assert.equal(caminhosDaNota(NOTA, { ...op, segmentos: ['96-ACASSIA'], legado: true }).normal,
+        path.join(BASE, '96-ACASSIA', '102026', `${NOTA.chave}.xml`));
 });
 
 test('Domínio: a rotina lê só o mês da execução e o anterior', () => {

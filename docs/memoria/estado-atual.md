@@ -1,8 +1,32 @@
 # Estado atual
 
-**Última atualização:** 2026-12-02
+**Última atualização:** 2026-12-27
 
 ## Onde o projeto está
+
+**2026-12-27 — 1.2.8 PUBLICADA e marcada como atual** (download conferido por SHA-256; não instalada numa máquina antes). Seção nova "Arquivos do OneApura"
+(`src/main/oneapura.js`, `src/oneapura-tela.js`): põe na pasta da rotina da Domínio o arquivo liberado no OneChat.
+Independente de "Baixar notas", que não mudou. 57 testes. `dist/DocSender Setup 1.2.8.exe`, 121.276.857 bytes, SHA-256
+`0be3394144efdf7bd8ffcd8937ef452689897870f2ee0f338b242a08532b7dd9`. A 1.2.7 já era a atual em `app_versions` (medido em 27/12). Usa a
+function `dominio-entregas`, no ar desde 27/12. Plano: `onechattotal/docs/plans/oneapura-dominio-rotina-automatica.md`.
+
+**1.2.7 implementada, instalador gerado e conferido; foi a versão atual até 27/12.**
+**Lacuna posterior confirmada em 04/12:** separar o XML original em `_Canceladas` NÃO automatiza
+o cancelamento na Domínio. Falta entregar o XML do evento, já guardado no servidor. A fonte
+oficial 12427 exige, para NFS-e nacional, nota regular antes do evento de cancelamento. Complementar
+essa exportação e homologar cada modelo antes de anunciar importação automática de canceladas.
+`dist/DocSender Setup 1.2.7.exe`, 121.272.732 bytes, SHA-256
+`2236b6ccc2502fe9b60bf4b98b2de208114a34ba03133dd46298dcf1548272d0`.
+app.asar com os arquivos finais conferidos e versão 1.2.7. Modelo Domínio
+separa `NFe/Entradas`, `NFe/Saidas`, `NFCe/Saidas`, `CTe/Tomados`, `CTe/Emitidos`, `NFSe/Tomados` e
+`NFSe/Prestados`, antes de Código-Apelido/MMAAAA. CT-e Outros e NFC-e recebida só para conferência;
+canceladas, sem código e sem data fora das rotinas. Migração automática do histórico selecionado da
+1.2.6 por chave, retomável; pastas vazias mês atual/anterior; aviso persistente de mês antigo.
+Servidor publicado em 04/12 (`onexml-sincronizar` v37 + migration `20261204150000`), com campos
+aditivos para não quebrar a 1.2.6. App bloqueia modelo Domínio se o servidor não anunciar layout 2.
+**46 testes passam**; migração/colisão/retomada/papéis cobertos, UI isolada conferida. Falta instalar
+e homologar na Domínio. Pausar rotinas antes de atualizar e reapontar uma por modelo/lado depois.
+Plano canônico no onechattotal: docs/plans/docsender-pastas-dominio.md.
 
 **2026-12-02 — 1.2.6 PUBLICADA e marcada como atual** (`app_versions`; antes era a 1.2.5, desde
 2026-11-18). Subida pela API direto ao bucket `documentos` (`DocSenderSetup_v1.2.6.exe`, 121.271.024
